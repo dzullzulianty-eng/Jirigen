@@ -3,8 +3,8 @@
 The original protagonist image has been replaced with a red-haired high-school student wearing a white school shirt, red tie, navy trousers, dark shoes and a school backpack.
 
 - Runtime file: `robi_walk_4dir.png`
-- Format: transparent indexed PNG, 240 × 384 px
-- Frame size: 48 × 96 px
+- Format: transparent indexed PNG, 160 × 256 px
+- Frame size: 32 × 64 px
 - Layout: 5 columns × 4 rows
 - Column 0: idle pose, retained separately for each facing direction
 - Columns 1–4: four-frame walk cycle
