@@ -3,8 +3,8 @@
 A first playable Android prototype for a 2D life-simulation game, built with Java and Android Canvas. The camera uses a three-quarter (isometric-style) projection.
 
 ## Included
-- Robi character with silver mohawk, blue eyes, black jacket with blue accents, black trousers and blue-white shoes.
-- Transparent 4-direction walk atlas: down, left, right and up, with four frames per direction.
+- Red-haired high-school student character wearing a white school shirt, red tie, navy trousers and dark shoes.
+- Transparent character atlas with a separate idle pose and four-frame walk cycle for down, left, right and up.
 - A small village test map with grass, dirt path, pond, house, trees, flowers and fence.
 - Analog touch joystick and a camera that follows the player.
 - Android landscape layout and GitHub Actions debug APK build.
@@ -34,7 +34,7 @@ app/src/main/assets/characters/
 ```
 
 ## Character atlas
-`robi_walk_4dir.png` is a transparent 128 × 224 PNG. Each frame is 32 × 56 pixels. Four columns represent walk frames 0–3; rows are down, left, right and up. Every pose uses a shared bottom-center foot pivot. The atlas is scaled smoothly by the renderer.
+The PNG is 240 × 384 px. Each frame is 48 × 96 px. Column 0 is the idle pose; columns 1–4 form the walk cycle. The four rows are down/front, left, right and up/rear. The renderer preserves a shared foot pivot and scales the artwork smoothly.
 
 ## Scope
 This is a movement-and-camera test scene, not the complete life simulator. Farming, NPC schedules, inventory, saving, dialogue, enterable buildings and multiplayer are not implemented yet. The test environment is drawn procedurally with Canvas to keep the prototype small and easy to run on Android.
