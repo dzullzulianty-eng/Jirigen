@@ -10,16 +10,19 @@ import android.graphics.RectF;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** Reads the 4x4 transparent Robi atlas and selects a frame for the current facing. */
+/** Four-way school-student idle and walk animation from a transparent 5x4 atlas. */
 final class CharacterAnimator {
     enum Direction { DOWN, LEFT, RIGHT, UP }
 
-    private static final int FRAME_WIDTH = 32;
-    private static final int FRAME_HEIGHT = 56;
+    private static final int FRAME_WIDTH = 48;
+    private static final int FRAME_HEIGHT = 96;
     private static final int FRAME_COUNT = 4;
-    private static final int FRAME_TIME_MS = 135;
+    private static final int IDLE_COLUMN = 0;
+    private static final int FIRST_WALK_COLUMN = 1;
+    private static final int FRAME_TIME_MS = 145;
 
-    // Atlas row order: DOWN, LEFT, RIGHT, UP.
+    // Atlas rows: front/down, left, right, rear/up.
+    // Column 0 is the matching idle pose; columns 1-4 are the walk cycle.
     private final Bitmap atlas;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Rect source = new Rect();
@@ -65,25 +68,39 @@ final class CharacterAnimator {
         }
 
         int row = direction.ordinal();
-        int frame = moving ? (int) ((animationClockMs / FRAME_TIME_MS) % FRAME_COUNT) : 1;
-        source.set(frame * FRAME_WIDTH, row * FRAME_HEIGHT,
-                (frame + 1) * FRAME_WIDTH, (row + 1) * FRAME_HEIGHT);
+        int column = moving
+                ? FIRST_WALK_COLUMN + (int) ((animationClockMs / FRAME_TIME_MS) % FRAME_COUNT)
+                : IDLE_COLUMN;
+        source.set(column * FRAME_WIDTH, row * FRAME_HEIGHT,
+                (column + 1) * FRAME_WIDTH, (row + 1) * FRAME_HEIGHT);
         canvas.drawBitmap(atlas, source, destination, paint);
     }
 
     private void drawFallback(Canvas canvas, float cx, float footY, float scale) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(0xFF202A38);
-        canvas.drawRoundRect(cx - 13 * scale, footY - 48 * scale,
-                cx + 13 * scale, footY - 8 * scale, 8 * scale, 8 * scale, p);
-        p.setColor(0xFFE7E9F2);
-        canvas.drawCircle(cx, footY - 58 * scale, 13 * scale, p);
-        p.setColor(0xFF58A6FF);
-        canvas.drawRect(cx - 12 * scale, footY - 44 * scale,
-                cx + 12 * scale, footY - 37 * scale, p);
-        p.setColor(0xFF101720);
-        canvas.drawRect(cx - 11 * scale, footY - 9 * scale, cx - 2 * scale, footY, p);
-        canvas.drawRect(cx + 2 * scale, footY - 9 * scale, cx + 11 * scale, footY, p);
+        // Navy school trousers and black school shoes.
+        p.setColor(0xFF17243B);
+        canvas.drawRect(cx - 11 * scale, footY - 17 * scale, cx - 2 * scale, footY - 3 * scale, p);
+        canvas.drawRect(cx + 2 * scale, footY - 17 * scale, cx + 11 * scale, footY - 3 * scale, p);
+        p.setColor(0xFF202631);
+        canvas.drawRoundRect(cx - 12 * scale, footY - 5 * scale,
+                cx - 1 * scale, footY, 2 * scale, 2 * scale, p);
+        canvas.drawRoundRect(cx + 1 * scale, footY - 5 * scale,
+                cx + 12 * scale, footY, 2 * scale, 2 * scale, p);
+        // White school shirt and red tie.
+        p.setColor(0xFFF1F2F4);
+        canvas.drawRoundRect(cx - 14 * scale, footY - 51 * scale,
+                cx + 14 * scale, footY - 14 * scale, 5 * scale, 5 * scale, p);
+        p.setColor(0xFFCB2538);
+        canvas.drawRect(cx - 2 * scale, footY - 49 * scale,
+                cx + 2 * scale, footY - 28 * scale, p);
+        // Face and bright red hair.
+        p.setColor(0xFFFFD2B5);
+        canvas.drawCircle(cx, footY - 64 * scale, 13 * scale, p);
+        p.setColor(0xFFD92337);
+        canvas.drawCircle(cx, footY - 73 * scale, 14 * scale, p);
+        canvas.drawCircle(cx - 8 * scale, footY - 68 * scale, 7 * scale, p);
+        canvas.drawCircle(cx + 8 * scale, footY - 68 * scale, 7 * scale, p);
     }
 
     void release() {
