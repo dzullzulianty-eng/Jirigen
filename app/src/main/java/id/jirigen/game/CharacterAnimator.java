@@ -14,8 +14,8 @@ import java.io.InputStream;
 final class CharacterAnimator {
     enum Direction { DOWN, LEFT, RIGHT, UP }
 
-    private static final int FRAME_WIDTH = 48;
-    private static final int FRAME_HEIGHT = 96;
+    private static final int FRAME_WIDTH = 32;
+    private static final int FRAME_HEIGHT = 64;
     private static final int FRAME_COUNT = 4;
     private static final int IDLE_COLUMN = 0;
     private static final int FIRST_WALK_COLUMN = 1;
