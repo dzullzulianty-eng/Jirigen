@@ -34,7 +34,7 @@ app/src/main/assets/characters/
 ```
 
 ## Character atlas
-The PNG is 240 × 384 px. Each frame is 48 × 96 px. Column 0 is the idle pose; columns 1–4 form the walk cycle. The four rows are down/front, left, right and up/rear. The renderer preserves a shared foot pivot and scales the artwork smoothly.
+The PNG is 160 × 256 px. Each frame is 32 × 64 px. Column 0 is the idle pose; columns 1–4 form the walk cycle. The four rows are down/front, left, right and up/rear. The renderer preserves a shared foot pivot and scales the artwork smoothly.
 
 ## Scope
 This is a movement-and-camera test scene, not the complete life simulator. Farming, NPC schedules, inventory, saving, dialogue, enterable buildings and multiplayer are not implemented yet. The test environment is drawn procedurally with Canvas to keep the prototype small and easy to run on Android.
