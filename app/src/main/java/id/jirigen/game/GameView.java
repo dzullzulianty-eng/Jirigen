@@ -68,12 +68,20 @@ public final class GameView extends View {
                     "  float3 graded = mix(rgb, warm, 0.55);\n" +
                     "  return half4(clamp(graded, 0.0, 1.0), src.a);\n" +
                     "}\n";
-            Api33ShaderFilter.apply(worldLayerPaint, source);
-        } else {
-            ColorMatrix matrix = new ColorMatrix();
-            matrix.setSaturation(1.06f);
-            worldLayerPaint.setColorFilter(new ColorMatrixColorFilter(matrix));
+            try {
+                Api33ShaderFilter.apply(worldLayerPaint, source);
+                return;
+            } catch (RuntimeException shaderError) {
+                // A bad/unsupported runtime shader must never prevent the game from opening.
+            }
         }
+        applyFallbackColorFilter();
+    }
+
+    private void applyFallbackColorFilter() {
+        ColorMatrix matrix = new ColorMatrix();
+        matrix.setSaturation(1.06f);
+        worldLayerPaint.setColorFilter(new ColorMatrixColorFilter(matrix));
     }
 
     private static final class Api33ShaderFilter {
