@@ -2,9 +2,14 @@ package id.jirigen.game;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.graphics.RenderEffect;
+import android.graphics.RuntimeShader;
+import android.os.Build;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -14,6 +19,9 @@ public final class GameView extends View {
     private static final float WORLD_SPEED = 2.35f;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    // The world is rendered into one filtered layer; HUD text and joystick stay crisp.
+    private final Paint worldLayerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private RuntimeShader worldShader;
     private final Path diamond = new Path();
     private final RectF rect = new RectF();
     private final CharacterAnimator character;
@@ -25,6 +33,9 @@ public final class GameView extends View {
     private float playerY = 11.0f;
     private float joystickX;
     private float joystickY;
+    // Filtered joystick values ease in and out instead of snapping the player velocity.
+    private float smoothedJoystickX;
+    private float smoothedJoystickY;
     private float joystickCenterX;
     private float joystickCenterY;
     private float joystickRadius;
@@ -40,6 +51,34 @@ public final class GameView extends View {
         character = new CharacterAnimator(context);
         setFocusable(true);
         setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        initializeSceneShader();
+    }
+
+    /**
+     * A subtle AGSL color grade is available on Android 13+.
+     * Older supported Android versions use a lightweight color-matrix fallback.
+     */
+    private void initializeSceneShader() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            String source =
+                    "uniform shader inputShader;\n" +
+                    "half4 main(float2 coord) {\n" +
+                    "  half4 src = inputShader.eval(coord);\n" +
+                    "  float3 rgb = float3(src.rgb);\n" +
+                    "  float luma = dot(rgb, float3(0.2126, 0.7152, 0.0722));\n" +
+                    "  float3 vivid = mix(float3(luma), rgb, 1.07);\n" +
+                    "  float3 warm = vivid * float3(1.02, 1.0, 0.985);\n" +
+                    "  float3 graded = mix(rgb, warm, 0.55);\n" +
+                    "  return half4(clamp(graded, 0.0, 1.0), src.a);\n" +
+                    "}\n";
+            worldShader = new RuntimeShader(source);
+            worldLayerPaint.setRenderEffect(
+                    RenderEffect.createRuntimeShaderEffect(worldShader, "inputShader"));
+        } else {
+            ColorMatrix matrix = new ColorMatrix();
+            matrix.setSaturation(1.06f);
+            worldLayerPaint.setColorFilter(new ColorMatrixColorFilter(matrix));
+        }
     }
 
     private float dp(float value) { return value * density; }
@@ -54,6 +93,8 @@ public final class GameView extends View {
         running = false;
         joystickX = 0f;
         joystickY = 0f;
+        smoothedJoystickX = 0f;
+        smoothedJoystickY = 0f;
     }
 
     @Override
@@ -73,18 +114,44 @@ public final class GameView extends View {
 
     private void updatePlayer(float dt) {
         if (dt <= 0f) return;
-        float magnitude = (float) Math.hypot(joystickX, joystickY);
-        float ax = magnitude > 0.12f ? joystickX : 0f;
-        float ay = magnitude > 0.12f ? joystickY : 0f;
+
+        float targetX = joystickX;
+        float targetY = joystickY;
+        float currentAmount = (float) Math.hypot(smoothedJoystickX, smoothedJoystickY);
+        float targetAmount = (float) Math.hypot(targetX, targetY);
+
+        // Faster response on acceleration, slightly slower release for a natural stop.
+        float timeConstant = targetAmount > currentAmount ? 0.055f : 0.105f;
+        float blend = 1f - (float) Math.exp(-dt / timeConstant);
+        smoothedJoystickX += (targetX - smoothedJoystickX) * blend;
+        smoothedJoystickY += (targetY - smoothedJoystickY) * blend;
+
+        float magnitude = (float) Math.hypot(smoothedJoystickX, smoothedJoystickY);
+        if (magnitude > 1f) {
+            smoothedJoystickX /= magnitude;
+            smoothedJoystickY /= magnitude;
+            magnitude = 1f;
+        }
+
+        // A small dead zone avoids drift; analog tilt controls the actual walking speed.
+        float movementAmount = clamp((magnitude - 0.08f) / 0.92f, 0f, 1f);
+        if (movementAmount < 0.01f) movementAmount = 0f;
+        float axisX = magnitude > 0.001f ? smoothedJoystickX / magnitude : 0f;
+        float axisY = magnitude > 0.001f ? smoothedJoystickY / magnitude : 0f;
+        float screenX = axisX * movementAmount;
+        float screenY = axisY * movementAmount;
+
         // Inverse isometric projection: screen joystick axes become world-grid axes.
-        float worldX = (ax + ay) * 0.70710678f;
-        float worldY = (ay - ax) * 0.70710678f;
+        // The normalized vector keeps diagonal movement from becoming faster.
+        float worldX = (screenX + screenY) * 0.70710678f;
+        float worldY = (screenY - screenX) * 0.70710678f;
         playerX = clamp(playerX + worldX * WORLD_SPEED * dt, 1f, MAP_SIZE - 2f);
         playerY = clamp(playerY + worldY * WORLD_SPEED * dt, 1f, MAP_SIZE - 2f);
-        character.update(dt, ax, ay);
+        character.update(dt, smoothedJoystickX, smoothedJoystickY, movementAmount);
     }
 
     private void drawWorld(Canvas canvas) {
+        int filterLayer = canvas.saveLayer(0f, 0f, getWidth(), getHeight(), worldLayerPaint);
         float playerIsoX = (playerX - playerY) * tileWidth * 0.5f;
         float playerIsoY = (playerX + playerY) * tileHeight * 0.5f;
         float cameraX = getWidth() * 0.5f - playerIsoX;
@@ -115,6 +182,7 @@ public final class GameView extends View {
         canvas.drawOval(px - dp(15), py - dp(5), px + dp(15), py + dp(5), paint);
         character.draw(canvas, px, py + dp(1), 0.78f * density);
         canvas.restore();
+        canvas.restoreToCount(filterLayer);
     }
 
     private void drawTile(Canvas canvas, int x, int y) {
