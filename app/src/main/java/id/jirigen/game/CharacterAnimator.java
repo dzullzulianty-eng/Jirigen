@@ -9,7 +9,6 @@ import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
-import android.os.Build;
 import java.io.IOException;
 import java.io.InputStream;
 
@@ -69,52 +68,17 @@ final class CharacterAnimator {
 
         paint.setFilterBitmap(true);
         paint.setDither(true);
-        initializeCharacterShader();
+        initializeCharacterColorGrade();
     }
 
     /**
-     * Adds restrained studio color grading on Android 13+. The pseudo-3D volume is
-     * produced by SpriteLighting from the source pixels; this shader only refines RGB.
+     * A restrained RGB color grade complements the per-pixel lighting pass.
+     * ColorMatrixColorFilter is supported on every Android API used by this project.
      */
-    private void initializeCharacterShader() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            String source =
-                    "uniform shader inputShader;\n" +
-                    "half4 main(float2 coord) {\n" +
-                    "  half4 sampleColor = inputShader.eval(coord);\n" +
-                    "  if (sampleColor.a <= 0.0) return sampleColor;\n" +
-                    "  float3 rgb = float3(sampleColor.rgb);\n" +
-                    "  float luma = dot(rgb, float3(0.2126, 0.7152, 0.0722));\n" +
-                    "  float3 vivid = mix(float3(luma), rgb, 1.045);\n" +
-                    "  float highlight = smoothstep(0.62, 0.96, luma);\n" +
-                    "  float shadow = 1.0 - smoothstep(0.025, 0.34, luma);\n" +
-                    "  float3 studio = vivid * float3(1.012, 1.006, 0.998);\n" +
-                    "  studio += float3(highlight * 0.012, highlight * 0.008, -highlight * 0.003);\n" +
-                    "  studio *= float3(1.0, 1.0 + shadow * 0.006, 1.0 + shadow * 0.012);\n" +
-                    "  float3 graded = clamp((studio - 0.5) * 1.025 + 0.5, 0.0, 1.0);\n" +
-                    "  return half4(graded, sampleColor.a);\n" +
-                    "}\n";
-            try {
-                Api33CharacterShader.apply(paint, source);
-                return;
-            } catch (RuntimeException ignored) {
-                // Shader compilation is optional; the pre-lit bitmap remains usable.
-            }
-        }
-
-        // Lightweight compatibility grade for Android versions below API 33.
+    private void initializeCharacterColorGrade() {
         ColorMatrix matrix = new ColorMatrix();
         matrix.setSaturation(1.045f);
         paint.setColorFilter(new ColorMatrixColorFilter(matrix));
-    }
-
-    private static final class Api33CharacterShader {
-        private static void apply(Paint target, String source) {
-            android.graphics.RuntimeShader shader =
-                    new android.graphics.RuntimeShader(source);
-            target.setRenderEffect(
-                    android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "inputShader"));
-        }
     }
 
     /**
