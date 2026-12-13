@@ -10,7 +10,7 @@ import android.graphics.RectF;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** Four-way school-student idle and walk animation from a transparent 5x4 atlas. */
+/** Four-way idle and walk animation from the transparent 5x4 character atlas. */
 final class CharacterAnimator {
     enum Direction { DOWN, LEFT, RIGHT, UP }
 
@@ -19,16 +19,18 @@ final class CharacterAnimator {
     private static final int FRAME_COUNT = 4;
     private static final int IDLE_COLUMN = 0;
     private static final int FIRST_WALK_COLUMN = 1;
-    private static final int FRAME_TIME_MS = 145;
 
-    // Atlas rows: front/down, left, right, rear/up.
-    // Column 0 is the matching idle pose; columns 1-4 are the walk cycle.
+    // The atlas contains four distinct walking poses for each facing direction.
+    // The cycle rate is adjusted to movement strength to reduce foot sliding.
+    private static final float MIN_WALK_FPS = 7.0f;
+    private static final float EXTRA_WALK_FPS = 3.0f;
+
     private final Bitmap atlas;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Rect source = new Rect();
     private final RectF destination = new RectF();
     private Direction direction = Direction.DOWN;
-    private long animationClockMs;
+    private float animationFrame;
     private boolean moving;
 
     CharacterAnimator(Context context) {
@@ -40,19 +42,39 @@ final class CharacterAnimator {
         }
         atlas = loaded;
         paint.setFilterBitmap(true);
+        paint.setDither(true);
     }
 
-    void update(float deltaSeconds, float screenDx, float screenDy) {
-        moving = Math.abs(screenDx) + Math.abs(screenDy) > 0.10f;
-        if (moving) {
-            if (Math.abs(screenDx) > Math.abs(screenDy)) {
-                direction = screenDx >= 0 ? Direction.RIGHT : Direction.LEFT;
+    /**
+     * Update from the filtered joystick vector. movementAmount is 0..1 and deltaSeconds
+     * is frame-time based, so animation speed does not depend on the device refresh rate.
+     */
+    void update(float deltaSeconds, float screenDx, float screenDy, float movementAmount) {
+        float amount = clamp(movementAmount, 0f, 1f);
+        float absX = Math.abs(screenDx);
+        float absY = Math.abs(screenDy);
+
+        // Hysteresis prevents idle/walk flicker when the eased input approaches zero.
+        boolean shouldMove = moving ? amount > 0.075f : amount > 0.13f;
+        if (!shouldMove) {
+            moving = false;
+            animationFrame = 0f;
+            return;
+        }
+
+        moving = true;
+        if (absX + absY > 0.001f) {
+            if (absX > absY) {
+                direction = screenDx >= 0f ? Direction.RIGHT : Direction.LEFT;
             } else {
-                direction = screenDy >= 0 ? Direction.DOWN : Direction.UP;
+                direction = screenDy >= 0f ? Direction.DOWN : Direction.UP;
             }
-            animationClockMs += Math.max(0L, Math.round(deltaSeconds * 1000f));
-        } else {
-            animationClockMs = 0L;
+        }
+
+        float safeDelta = Math.max(0f, Math.min(deltaSeconds, 0.05f));
+        animationFrame += safeDelta * (MIN_WALK_FPS + EXTRA_WALK_FPS * amount);
+        if (animationFrame >= FRAME_COUNT) {
+            animationFrame %= FRAME_COUNT;
         }
     }
 
@@ -69,7 +91,7 @@ final class CharacterAnimator {
 
         int row = direction.ordinal();
         int column = moving
-                ? FIRST_WALK_COLUMN + (int) ((animationClockMs / FRAME_TIME_MS) % FRAME_COUNT)
+                ? FIRST_WALK_COLUMN + ((int) animationFrame % FRAME_COUNT)
                 : IDLE_COLUMN;
         source.set(column * FRAME_WIDTH, row * FRAME_HEIGHT,
                 (column + 1) * FRAME_WIDTH, (row + 1) * FRAME_HEIGHT);
@@ -78,7 +100,7 @@ final class CharacterAnimator {
 
     private void drawFallback(Canvas canvas, float cx, float footY, float scale) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        // Navy school trousers and black school shoes.
+        // Navy school trousers and dark shoes.
         p.setColor(0xFF17243B);
         canvas.drawRect(cx - 11 * scale, footY - 17 * scale, cx - 2 * scale, footY - 3 * scale, p);
         canvas.drawRect(cx + 2 * scale, footY - 17 * scale, cx + 11 * scale, footY - 3 * scale, p);
@@ -94,7 +116,7 @@ final class CharacterAnimator {
         p.setColor(0xFFCB2538);
         canvas.drawRect(cx - 2 * scale, footY - 49 * scale,
                 cx + 2 * scale, footY - 28 * scale, p);
-        // Face and bright red hair.
+        // Face and red hair.
         p.setColor(0xFFFFD2B5);
         canvas.drawCircle(cx, footY - 64 * scale, 13 * scale, p);
         p.setColor(0xFFD92337);
@@ -103,7 +125,7 @@ final class CharacterAnimator {
         canvas.drawCircle(cx + 8 * scale, footY - 68 * scale, 7 * scale, p);
     }
 
-    void release() {
-        if (atlas != null && !atlas.isRecycled()) atlas.recycle();
+    private static float clamp(float value, float min, float max) {
+        return Math.max(min, Math.min(max, value));
     }
 }
