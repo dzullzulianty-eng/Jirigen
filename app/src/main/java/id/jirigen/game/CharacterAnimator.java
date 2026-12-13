@@ -14,8 +14,8 @@ import java.io.InputStream;
 final class CharacterAnimator {
     enum Direction { DOWN, LEFT, RIGHT, UP }
 
-    private static final int FRAME_WIDTH = 32;
-    private static final int FRAME_HEIGHT = 64;
+    private static final int FRAME_COLUMNS = 5;
+    private static final int FRAME_ROWS = 4;
     private static final int FRAME_COUNT = 4;
     private static final int IDLE_COLUMN = 0;
     private static final int FIRST_WALK_COLUMN = 1;
@@ -26,6 +26,8 @@ final class CharacterAnimator {
     private static final float EXTRA_WALK_FPS = 3.0f;
 
     private final Bitmap atlas;
+    private final int frameWidth;
+    private final int frameHeight;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Rect source = new Rect();
     private final RectF destination = new RectF();
@@ -40,7 +42,19 @@ final class CharacterAnimator {
         } catch (IOException | RuntimeException ignored) {
             // GameView draws a built-in fallback if the atlas is unavailable.
         }
-        atlas = loaded;
+        // Derive cell dimensions from the actual 5x4 sheet. This accepts the previous
+        // 160x256 atlas and the new 880x1408 atlas without hard-coded assumptions.
+        if (loaded != null && loaded.getWidth() % FRAME_COLUMNS == 0
+                && loaded.getHeight() % FRAME_ROWS == 0) {
+            atlas = loaded;
+            frameWidth = loaded.getWidth() / FRAME_COLUMNS;
+            frameHeight = loaded.getHeight() / FRAME_ROWS;
+        } else {
+            if (loaded != null) loaded.recycle();
+            atlas = null;
+            frameWidth = 0;
+            frameHeight = 0;
+        }
         paint.setFilterBitmap(true);
         paint.setDither(true);
     }
@@ -79,7 +93,7 @@ final class CharacterAnimator {
     }
 
     void draw(Canvas canvas, float centerX, float footY, float scale) {
-        float width = 64f * scale;
+        float width = 56f * scale;
         float height = 112f * scale;
         destination.set(centerX - width * 0.5f, footY - height,
                 centerX + width * 0.5f, footY);
@@ -93,8 +107,8 @@ final class CharacterAnimator {
         int column = moving
                 ? FIRST_WALK_COLUMN + ((int) animationFrame % FRAME_COUNT)
                 : IDLE_COLUMN;
-        source.set(column * FRAME_WIDTH, row * FRAME_HEIGHT,
-                (column + 1) * FRAME_WIDTH, (row + 1) * FRAME_HEIGHT);
+        source.set(column * frameWidth, row * frameHeight,
+                (column + 1) * frameWidth, (row + 1) * frameHeight);
         canvas.drawBitmap(atlas, source, destination, paint);
     }
 
