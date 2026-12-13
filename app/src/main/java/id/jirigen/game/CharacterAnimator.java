@@ -7,103 +7,140 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.util.Log;
+
 import java.io.IOException;
 import java.io.InputStream;
 
-/** Four-way school-student idle and walk animation from a transparent 5x4 atlas. */
+/**
+ * Four-direction idle and walk animation using the uploaded Robi sprite atlas.
+ *
+ * Atlas layout:
+ * - 5 columns x 4 rows
+ * - column 0: idle
+ * - columns 1-4: walk cycle
+ * - rows: down, left, right, up
+ */
 final class CharacterAnimator {
     enum Direction { DOWN, LEFT, RIGHT, UP }
 
-    private static final int FRAME_WIDTH = 32;
-    private static final int FRAME_HEIGHT = 64;
-    private static final int FRAME_COUNT = 4;
+    private static final String TAG = "CharacterAnimator";
+    private static final String ATLAS_ASSET = "characters/robi_walk_4dir.png";
+
+    private static final int ATLAS_COLUMNS = 5;
+    private static final int ATLAS_ROWS = 4;
     private static final int IDLE_COLUMN = 0;
     private static final int FIRST_WALK_COLUMN = 1;
-    private static final int FRAME_TIME_MS = 145;
+    private static final int WALK_FRAME_COUNT = 4;
+    private static final int FRAME_TIME_MS = 135;
 
-    // Atlas rows: front/down, left, right, rear/up.
-    // Column 0 is the matching idle pose; columns 1-4 are the walk cycle.
     private final Bitmap atlas;
+    private final int frameWidth;
+    private final int frameHeight;
+
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Rect source = new Rect();
     private final RectF destination = new RectF();
+
     private Direction direction = Direction.DOWN;
     private long animationClockMs;
     private boolean moving;
 
     CharacterAnimator(Context context) {
         Bitmap loaded = null;
-        try (InputStream stream = context.getAssets().open("characters/robi_walk_4dir.png")) {
-            loaded = BitmapFactory.decodeStream(stream);
-        } catch (IOException | RuntimeException ignored) {
-            // GameView draws a built-in fallback if the atlas is unavailable.
+
+        try (InputStream stream = context.getAssets().open(ATLAS_ASSET)) {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inScaled = false;
+            options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            loaded = BitmapFactory.decodeStream(stream, null, options);
+        } catch (IOException | RuntimeException error) {
+            Log.e(TAG, "Unable to load character atlas: " + ATLAS_ASSET, error);
         }
+
+        if (loaded != null) {
+            int width = loaded.getWidth();
+            int height = loaded.getHeight();
+            boolean validGrid = width > 0 && height > 0
+                    && width % ATLAS_COLUMNS == 0
+                    && height % ATLAS_ROWS == 0;
+
+            if (!validGrid || !loaded.hasAlpha()) {
+                Log.e(TAG, "Invalid character atlas. Expected a transparent "
+                        + ATLAS_COLUMNS + "x" + ATLAS_ROWS + " grid, got "
+                        + width + "x" + height + ", alpha=" + loaded.hasAlpha());
+                loaded.recycle();
+                loaded = null;
+            } else {
+                Log.i(TAG, "Loaded Robi atlas " + width + "x" + height
+                        + " with " + (width / ATLAS_COLUMNS) + "x"
+                        + (height / ATLAS_ROWS) + " frames.");
+            }
+        } else {
+            Log.e(TAG, "Robi atlas is unavailable; placeholder drawing is disabled.");
+        }
+
         atlas = loaded;
+        frameWidth = loaded == null ? 0 : loaded.getWidth() / ATLAS_COLUMNS;
+        frameHeight = loaded == null ? 0 : loaded.getHeight() / ATLAS_ROWS;
         paint.setFilterBitmap(true);
+        paint.setDither(true);
     }
 
     void update(float deltaSeconds, float screenDx, float screenDy) {
         moving = Math.abs(screenDx) + Math.abs(screenDy) > 0.10f;
-        if (moving) {
-            if (Math.abs(screenDx) > Math.abs(screenDy)) {
-                direction = screenDx >= 0 ? Direction.RIGHT : Direction.LEFT;
-            } else {
-                direction = screenDy >= 0 ? Direction.DOWN : Direction.UP;
-            }
-            animationClockMs += Math.max(0L, Math.round(deltaSeconds * 1000f));
-        } else {
+
+        if (!moving) {
             animationClockMs = 0L;
+            return;
+        }
+
+        if (Math.abs(screenDx) > Math.abs(screenDy)) {
+            direction = screenDx >= 0f ? Direction.RIGHT : Direction.LEFT;
+        } else {
+            direction = screenDy >= 0f ? Direction.DOWN : Direction.UP;
+        }
+
+        if (deltaSeconds > 0f) {
+            animationClockMs += Math.round(deltaSeconds * 1000f);
         }
     }
 
     void draw(Canvas canvas, float centerX, float footY, float scale) {
-        float width = 64f * scale;
-        float height = 112f * scale;
-        destination.set(centerX - width * 0.5f, footY - height,
-                centerX + width * 0.5f, footY);
-
-        if (atlas == null || atlas.isRecycled()) {
-            drawFallback(canvas, centerX, footY, scale);
+        // Never replace the uploaded art with a generic/circular placeholder.
+        if (atlas == null || atlas.isRecycled() || frameWidth <= 0 || frameHeight <= 0) {
             return;
         }
 
         int row = direction.ordinal();
         int column = moving
-                ? FIRST_WALK_COLUMN + (int) ((animationClockMs / FRAME_TIME_MS) % FRAME_COUNT)
+                ? FIRST_WALK_COLUMN
+                    + (int) ((animationClockMs / FRAME_TIME_MS) % WALK_FRAME_COUNT)
                 : IDLE_COLUMN;
-        source.set(column * FRAME_WIDTH, row * FRAME_HEIGHT,
-                (column + 1) * FRAME_WIDTH, (row + 1) * FRAME_HEIGHT);
+
+        source.set(
+                column * frameWidth,
+                row * frameHeight,
+                (column + 1) * frameWidth,
+                (row + 1) * frameHeight
+        );
+
+        // Preserve the original frame aspect ratio and keep a shared bottom-center foot pivot.
+        float height = 112f * scale;
+        float width = height * ((float) frameWidth / (float) frameHeight);
+        destination.set(
+                centerX - width * 0.5f,
+                footY - height,
+                centerX + width * 0.5f,
+                footY
+        );
+
         canvas.drawBitmap(atlas, source, destination, paint);
     }
 
-    private void drawFallback(Canvas canvas, float cx, float footY, float scale) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        // Navy school trousers and black school shoes.
-        p.setColor(0xFF17243B);
-        canvas.drawRect(cx - 11 * scale, footY - 17 * scale, cx - 2 * scale, footY - 3 * scale, p);
-        canvas.drawRect(cx + 2 * scale, footY - 17 * scale, cx + 11 * scale, footY - 3 * scale, p);
-        p.setColor(0xFF202631);
-        canvas.drawRoundRect(cx - 12 * scale, footY - 5 * scale,
-                cx - 1 * scale, footY, 2 * scale, 2 * scale, p);
-        canvas.drawRoundRect(cx + 1 * scale, footY - 5 * scale,
-                cx + 12 * scale, footY, 2 * scale, 2 * scale, p);
-        // White school shirt and red tie.
-        p.setColor(0xFFF1F2F4);
-        canvas.drawRoundRect(cx - 14 * scale, footY - 51 * scale,
-                cx + 14 * scale, footY - 14 * scale, 5 * scale, 5 * scale, p);
-        p.setColor(0xFFCB2538);
-        canvas.drawRect(cx - 2 * scale, footY - 49 * scale,
-                cx + 2 * scale, footY - 28 * scale, p);
-        // Face and bright red hair.
-        p.setColor(0xFFFFD2B5);
-        canvas.drawCircle(cx, footY - 64 * scale, 13 * scale, p);
-        p.setColor(0xFFD92337);
-        canvas.drawCircle(cx, footY - 73 * scale, 14 * scale, p);
-        canvas.drawCircle(cx - 8 * scale, footY - 68 * scale, 7 * scale, p);
-        canvas.drawCircle(cx + 8 * scale, footY - 68 * scale, 7 * scale, p);
-    }
-
     void release() {
-        if (atlas != null && !atlas.isRecycled()) atlas.recycle();
+        if (atlas != null && !atlas.isRecycled()) {
+            atlas.recycle();
+        }
     }
 }

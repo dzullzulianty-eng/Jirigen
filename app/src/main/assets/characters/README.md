@@ -1,14 +1,16 @@
-# Red-haired SMA student — idle and walk atlas
+# Robi character atlas
 
-The original protagonist image has been replaced with a red-haired high-school student wearing a white school shirt, red tie, navy trousers, dark shoes and a school backpack.
+This is the original transparent PNG uploaded for the Robi character. The image data is kept unchanged; only the repository filename is normalized for the game runtime.
 
 - Runtime file: `robi_walk_4dir.png`
-- Format: transparent indexed PNG, 160 × 256 px
-- Frame size: 32 × 64 px
+- Format: transparent PNG (RGBA)
+- Atlas size: 400 × 640 px
+- Frame size: 80 × 160 px
 - Layout: 5 columns × 4 rows
-- Column 0: idle pose, retained separately for each facing direction
+- Column 0: idle pose
 - Columns 1–4: four-frame walk cycle
 - Rows: down/front, left, right, up/rear
-- All frames share a bottom-center foot pivot and fixed cell dimensions
+- The renderer calculates each frame's source rectangle from the atlas dimensions.
+- The frame is drawn with its bottom-center as the foot pivot, preserving the atlas aspect ratio.
 
-Only the character artwork and the frame selection in CharacterAnimator are changed. The map, camera, joystick and movement logic are unchanged.
+The game uses the uploaded artwork directly. It does not draw a substitute character when the atlas cannot be loaded.

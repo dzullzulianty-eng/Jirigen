@@ -54,16 +54,19 @@ public final class GameView extends View {
         running = false;
         joystickX = 0f;
         joystickY = 0f;
+        activePointerId = MotionEvent.INVALID_POINTER_ID;
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         if (!running) return;
+
         long now = System.nanoTime();
         float dt = lastFrameNanos == 0L ? 0f
                 : Math.min(0.05f, (now - lastFrameNanos) / 1_000_000_000f);
         lastFrameNanos = now;
+
         updatePlayer(dt);
         canvas.drawColor(0xFF9BCB73);
         drawWorld(canvas);
@@ -73,9 +76,18 @@ public final class GameView extends View {
 
     private void updatePlayer(float dt) {
         if (dt <= 0f) return;
+
         float magnitude = (float) Math.hypot(joystickX, joystickY);
         float ax = magnitude > 0.12f ? joystickX : 0f;
         float ay = magnitude > 0.12f ? joystickY : 0f;
+
+        // Normalize diagonals so diagonal movement is not faster than straight movement.
+        float inputLength = (float) Math.hypot(ax, ay);
+        if (inputLength > 1f) {
+            ax /= inputLength;
+            ay /= inputLength;
+        }
+
         // Inverse isometric projection: screen joystick axes become world-grid axes.
         float worldX = (ax + ay) * 0.70710678f;
         float worldY = (ay - ax) * 0.70710678f;
@@ -366,6 +378,13 @@ public final class GameView extends View {
     public boolean performClick() {
         super.performClick();
         return true;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        pause();
+        character.release();
+        super.onDetachedFromWindow();
     }
 
     private static float clamp(float value, float min, float max) {
