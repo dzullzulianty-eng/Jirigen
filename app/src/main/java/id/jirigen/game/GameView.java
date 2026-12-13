@@ -7,7 +7,6 @@ import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.os.Build;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -52,45 +51,13 @@ public final class GameView extends View {
     }
 
     /**
-     * A subtle AGSL color grade is available on Android 13+.
-     * Older supported Android versions use a lightweight color-matrix fallback.
+     * Keep the world color grade on the off-screen Canvas layer. Android's Paint API
+     * uses ColorMatrixColorFilter here; the character itself gets its own RGB lighting.
      */
     private void initializeSceneShader() {
-        if (Build.VERSION.SDK_INT >= 33) {
-            String source =
-                    "uniform shader inputShader;\n" +
-                    "half4 main(float2 coord) {\n" +
-                    "  half4 src = inputShader.eval(coord);\n" +
-                    "  float3 rgb = float3(src.rgb);\n" +
-                    "  float luma = dot(rgb, float3(0.2126, 0.7152, 0.0722));\n" +
-                    "  float3 vivid = mix(float3(luma), rgb, 1.07);\n" +
-                    "  float3 warm = vivid * float3(1.02, 1.0, 0.985);\n" +
-                    "  float3 graded = mix(rgb, warm, 0.55);\n" +
-                    "  return half4(clamp(graded, 0.0, 1.0), src.a);\n" +
-                    "}\n";
-            try {
-                Api33ShaderFilter.apply(worldLayerPaint, source);
-                return;
-            } catch (RuntimeException shaderError) {
-                // A bad/unsupported runtime shader must never prevent the game from opening.
-            }
-        }
-        applyFallbackColorFilter();
-    }
-
-    private void applyFallbackColorFilter() {
         ColorMatrix matrix = new ColorMatrix();
         matrix.setSaturation(1.06f);
         worldLayerPaint.setColorFilter(new ColorMatrixColorFilter(matrix));
-    }
-
-    private static final class Api33ShaderFilter {
-        private static void apply(Paint target, String source) {
-            android.graphics.RuntimeShader shader =
-                    new android.graphics.RuntimeShader(source);
-            target.setRenderEffect(
-                    android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "inputShader"));
-        }
     }
 
     private float dp(float value) { return value * density; }
