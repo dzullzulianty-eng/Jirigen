@@ -9,6 +9,7 @@ import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.util.Log;
 import java.io.IOException;
 import java.io.InputStream;
 
@@ -16,9 +17,10 @@ import java.io.InputStream;
 final class CharacterAnimator {
     enum Direction { DOWN, LEFT, RIGHT, UP }
 
-    private static final int FIVE_COLUMN_ATLAS = 5;
-    private static final int FOUR_COLUMN_ATLAS = 4;
-    private static final int FRAME_ROWS = 4;
+    private static final String TAG = "CharacterAnimator";
+    private static final int FIVE_COLUMN_ATLAS = 5; // idle + four walk poses
+    private static final int FOUR_COLUMN_ATLAS = 4; // legacy sheet compatibility
+    private static final int FRAME_ROWS = 4;         // front, left, right, back
     private static final int FRAME_COUNT = 4;
 
     private static final float MIN_WALK_FPS = 7.0f;
@@ -42,13 +44,16 @@ final class CharacterAnimator {
     CharacterAnimator(Context context) {
         Bitmap loaded = null;
         try (InputStream stream = context.getAssets().open("characters/robi_walk_4dir.png")) {
-            loaded = BitmapFactory.decodeStream(stream);
-        } catch (IOException | RuntimeException ignored) {
-            // GameView draws a built-in fallback if the atlas is unavailable.
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inScaled = false;
+            options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            loaded = BitmapFactory.decodeStream(stream, null, options);
+        } catch (IOException | RuntimeException error) {
+            Log.e(TAG, "Could not load the Robi sprite atlas.", error);
         }
 
         int detectedColumns = 0;
-        if (loaded != null) {
+        if (loaded != null && loaded.getHeight() % FRAME_ROWS == 0) {
             if (loaded.getWidth() % FIVE_COLUMN_ATLAS == 0) {
                 detectedColumns = FIVE_COLUMN_ATLAS;
             } else if (loaded.getWidth() % FOUR_COLUMN_ATLAS == 0) {
@@ -56,23 +61,26 @@ final class CharacterAnimator {
             }
         }
 
-        if (loaded != null && detectedColumns > 0
-                && loaded.getHeight() % FRAME_ROWS == 0) {
-            frameWidth = loaded.getWidth() / detectedColumns;
-            frameHeight = loaded.getHeight() / FRAME_ROWS;
+        if (loaded != null && detectedColumns > 0) {
+            int loadedWidth = loaded.getWidth();
+            int loadedHeight = loaded.getHeight();
+            frameWidth = loadedWidth / detectedColumns;
+            frameHeight = loadedHeight / FRAME_ROWS;
             idleColumn = 0;
-            // Five-column sheets reserve column 0 for idle; four-column sheets
-            // contain four walk poses, so pose 0 is also used as the idle hold.
+            // The supplied 5x4 sheet has a dedicated idle column; the legacy
+            // 4x4 atlas contains only four walk poses and uses pose 0 as idle.
             firstWalkColumn = detectedColumns == FIVE_COLUMN_ATLAS ? 1 : 0;
 
             Bitmap litAtlas = null;
             try {
                 litAtlas = SpriteLighting.createLitAtlas(loaded, frameWidth, frameHeight);
-            } catch (RuntimeException | OutOfMemoryError ignored) {
-                // Keep the original image if the optional lighting pass cannot be allocated.
+            } catch (RuntimeException | OutOfMemoryError error) {
+                Log.w(TAG, "Optional RGB lighting pass failed; preserving original pixels.", error);
             }
             atlas = litAtlas != null ? litAtlas : loaded;
             if (atlas != loaded) loaded.recycle();
+            Log.i(TAG, "Loaded Robi atlas " + loadedWidth + "x" + loadedHeight
+                    + " (" + detectedColumns + " columns x " + FRAME_ROWS + " directions).");
         } else {
             if (loaded != null) loaded.recycle();
             atlas = null;
@@ -80,13 +88,13 @@ final class CharacterAnimator {
             frameHeight = 0;
             idleColumn = 0;
             firstWalkColumn = 0;
+            Log.e(TAG, "Robi atlas missing or invalid; refusing to draw a substitute character.");
         }
 
         paint.setFilterBitmap(true);
         paint.setDither(true);
         initializeCharacterColorGrade();
     }
-
     /**
      * A restrained RGB color grade complements the per-pixel lighting pass.
      * ColorMatrixColorFilter is supported on every Android API used by this project.
@@ -136,10 +144,8 @@ final class CharacterAnimator {
         destination.set(centerX - width * 0.5f, footY - height,
                 centerX + width * 0.5f, footY);
 
-        if (atlas == null || atlas.isRecycled()) {
-            drawFallback(canvas, centerX, footY, scale);
-            return;
-        }
+        // Never substitute a generic/circular character when the source atlas is absent.
+        if (atlas == null || atlas.isRecycled()) return;
 
         int row = direction.ordinal();
         int column = moving
@@ -148,30 +154,6 @@ final class CharacterAnimator {
         source.set(column * frameWidth, row * frameHeight,
                 (column + 1) * frameWidth, (row + 1) * frameHeight);
         canvas.drawBitmap(atlas, source, destination, paint);
-    }
-
-    private void drawFallback(Canvas canvas, float cx, float footY, float scale) {
-        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
-        p.setColor(0xFF17243B);
-        canvas.drawRect(cx - 11 * scale, footY - 17 * scale, cx - 2 * scale, footY - 3 * scale, p);
-        canvas.drawRect(cx + 2 * scale, footY - 17 * scale, cx + 11 * scale, footY - 3 * scale, p);
-        p.setColor(0xFF202631);
-        canvas.drawRoundRect(cx - 12 * scale, footY - 5 * scale,
-                cx - 1 * scale, footY, 2 * scale, 2 * scale, p);
-        canvas.drawRoundRect(cx + 1 * scale, footY - 5 * scale,
-                cx + 12 * scale, footY, 2 * scale, 2 * scale, p);
-        p.setColor(0xFFF1F2F4);
-        canvas.drawRoundRect(cx - 14 * scale, footY - 51 * scale,
-                cx + 14 * scale, footY - 14 * scale, 5 * scale, 5 * scale, p);
-        p.setColor(0xFFCB2538);
-        canvas.drawRect(cx - 2 * scale, footY - 49 * scale,
-                cx + 2 * scale, footY - 28 * scale, p);
-        p.setColor(0xFFFFD2B5);
-        canvas.drawCircle(cx, footY - 64 * scale, 13 * scale, p);
-        p.setColor(0xFFD92337);
-        canvas.drawCircle(cx, footY - 73 * scale, 14 * scale, p);
-        canvas.drawCircle(cx - 8 * scale, footY - 68 * scale, 7 * scale, p);
-        canvas.drawCircle(cx + 8 * scale, footY - 68 * scale, 7 * scale, p);
     }
 
     private static float clamp(float value, float min, float max) {

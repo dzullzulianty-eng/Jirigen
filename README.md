@@ -34,7 +34,7 @@ app/src/main/assets/characters/
 ```
 
 ## Character atlas
-The PNG is 160 × 256 px. Each frame is 32 × 64 px. Column 0 is the idle pose; columns 1–4 form the walk cycle. The four rows are down/front, left, right and up/rear. The renderer preserves a shared foot pivot and scales the artwork smoothly.
+The replacement atlas prepared from the supplied character sheet is 400 × 640 px (5 columns × 4 rows, 80 × 160 px per frame). Column 0 is idle; columns 1–4 are the four walk poses. Rows are front/down, left-facing side, right-facing side and rear/up. The checkerboard matte is removed to alpha transparency; the character artwork itself is not redrawn. The renderer also retains compatibility with the previous 4-column atlas until the replacement asset is installed.
 
 ## Scope
 This is a movement-and-camera test scene, not the complete life simulator. Farming, NPC schedules, inventory, saving, dialogue, enterable buildings and multiplayer are not implemented yet. The test environment is drawn procedurally with Canvas to keep the prototype small and easy to run on Android.
