@@ -32,7 +32,7 @@ final class CharacterAnimator {
     private static final int IDLE_COLUMN = 0;
     private static final int FIRST_WALK_COLUMN = 1;
     private static final int WALK_FRAME_COUNT = 4;
-    private static final int FRAME_TIME_MS = 135;
+    private static final int FRAME_TIME_MS = 95;
 
     private final Bitmap atlas;
     private final int frameWidth;
@@ -88,16 +88,19 @@ final class CharacterAnimator {
     }
 
     void update(float deltaSeconds, float screenDx, float screenDy) {
-        moving = Math.abs(screenDx) + Math.abs(screenDy) > 0.10f;
+        float horizontal = Math.abs(screenDx);
+        float vertical = Math.abs(screenDy);
+        moving = horizontal + vertical > 0.025f;
 
         if (!moving) {
             animationClockMs = 0L;
             return;
         }
 
-        if (Math.abs(screenDx) > Math.abs(screenDy)) {
+        // Keep the previous facing direction near a diagonal to prevent visual flicker.
+        if (horizontal > vertical * 1.12f) {
             direction = screenDx >= 0f ? Direction.RIGHT : Direction.LEFT;
-        } else {
+        } else if (vertical > horizontal * 1.12f) {
             direction = screenDy >= 0f ? Direction.DOWN : Direction.UP;
         }
 

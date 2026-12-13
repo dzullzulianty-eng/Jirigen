@@ -11,10 +11,14 @@ import android.view.View;
 /** Lightweight isometric renderer with a small village test map and a touch joystick. */
 public final class GameView extends View {
     private static final int MAP_SIZE = 20;
-    private static final float WORLD_SPEED = 2.35f;
+    private static final float WORLD_SPEED = 3.35f;
+    private static final float JOYSTICK_DEAD_ZONE = 0.055f;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path diamond = new Path();
+    private final Path tileLight = new Path();
+    private final Path tileShade = new Path();
+    private final Path roofPath = new Path();
     private final RectF rect = new RectF();
     private final CharacterAnimator character;
     private final float density;
@@ -77,9 +81,16 @@ public final class GameView extends View {
     private void updatePlayer(float dt) {
         if (dt <= 0f) return;
 
-        float magnitude = (float) Math.hypot(joystickX, joystickY);
-        float ax = magnitude > 0.12f ? joystickX : 0f;
-        float ay = magnitude > 0.12f ? joystickY : 0f;
+        // A small rescaled dead zone avoids delayed starts while filtering joystick drift.
+        float magnitude = Math.min(1f, (float) Math.hypot(joystickX, joystickY));
+        float ax = 0f;
+        float ay = 0f;
+        if (magnitude > JOYSTICK_DEAD_ZONE) {
+            float response = (magnitude - JOYSTICK_DEAD_ZONE) / (1f - JOYSTICK_DEAD_ZONE);
+            float factor = response / magnitude;
+            ax = joystickX * factor;
+            ay = joystickY * factor;
+        }
 
         // Normalize diagonals so diagonal movement is not faster than straight movement.
         float inputLength = (float) Math.hypot(ax, ay);
@@ -123,8 +134,7 @@ public final class GameView extends View {
 
         float px = (playerX - playerY) * tileWidth * 0.5f;
         float py = (playerX + playerY) * tileHeight * 0.5f;
-        paint.setColor(0x55000000);
-        canvas.drawOval(px - dp(15), py - dp(5), px + dp(15), py + dp(5), paint);
+        drawSoftGroundShadow(canvas, px, py + dp(1), dp(18), dp(6));
         character.draw(canvas, px, py + dp(1), 0.78f * density);
         canvas.restore();
     }
@@ -151,6 +161,24 @@ public final class GameView extends View {
         }
         paint.setColor(color);
         canvas.drawPath(diamond, paint);
+
+        // Subtle two-sided ground shading gives each tile more depth without heavy shaders.
+        tileLight.reset();
+        tileLight.moveTo(cx, cy - tileHeight * 0.5f);
+        tileLight.lineTo(cx - tileWidth * 0.5f, cy);
+        tileLight.lineTo(cx, cy);
+        tileLight.close();
+        paint.setColor(0x12FFFFFF);
+        canvas.drawPath(tileLight, paint);
+
+        tileShade.reset();
+        tileShade.moveTo(cx, cy);
+        tileShade.lineTo(cx + tileWidth * 0.5f, cy);
+        tileShade.lineTo(cx, cy + tileHeight * 0.5f);
+        tileShade.close();
+        paint.setColor(0x100D1B13);
+        canvas.drawPath(tileShade, paint);
+
         paint.setColor(0x1E365B2A);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp(0.7f));
@@ -160,6 +188,10 @@ public final class GameView extends View {
             paint.setColor(0x2EFFFFFF);
             canvas.drawCircle(cx - dp(8), cy - dp(2), dp(1.5f), paint);
             canvas.drawCircle(cx + dp(7), cy + dp(3), dp(1f), paint);
+        } else if (isPath(x, y) && ((x * 3 + y * 5) % 4 == 0)) {
+            paint.setColor(0x228A6A3C);
+            canvas.drawCircle(cx - dp(9), cy + dp(1), dp(1.1f), paint);
+            canvas.drawCircle(cx + dp(11), cy - dp(2), dp(0.8f), paint);
         }
     }
 
@@ -172,6 +204,8 @@ public final class GameView extends View {
     private void drawPond(Canvas canvas, float gx, float gy) {
         float x = (gx - gy) * tileWidth * 0.5f;
         float y = (gx + gy) * tileHeight * 0.5f;
+        paint.setColor(0x260D2632);
+        canvas.drawOval(x - dp(57), y - dp(14), x + dp(59), y + dp(29), paint);
         paint.setColor(0xFF4D9DBB);
         canvas.drawOval(x - dp(55), y - dp(22), x + dp(55), y + dp(22), paint);
         paint.setColor(0xFF8DD9E3);
@@ -182,14 +216,24 @@ public final class GameView extends View {
         paint.setColor(0x77FFFFFF);
         canvas.drawOval(x - dp(18), y - dp(9), x + dp(4), y - dp(4), paint);
         canvas.drawOval(x + dp(13), y + dp(3), x + dp(29), y + dp(7), paint);
+        paint.setColor(0x38FFFFFF);
+        paint.setStrokeWidth(dp(1.4f));
+        canvas.drawLine(x - dp(31), y - dp(3), x - dp(10), y - dp(7), paint);
+        canvas.drawLine(x + dp(8), y + dp(8), x + dp(27), y + dp(4), paint);
     }
 
     private void drawTree(Canvas canvas, float gx, float gy, float scale) {
         float x = (gx - gy) * tileWidth * 0.5f;
         float y = (gx + gy) * tileHeight * 0.5f;
+        // Soft cast shadow on the grass, followed by a shaded trunk.
+        paint.setColor(0x2A152316);
+        canvas.drawOval(x - dp(23) * scale, y - dp(3), x + dp(27) * scale, y + dp(10), paint);
         paint.setColor(0xFF785235);
         rect.set(x - dp(7) * scale, y - dp(53) * scale, x + dp(7) * scale, y + dp(1));
         canvas.drawRoundRect(rect, dp(3), dp(3), paint);
+        paint.setColor(0x668F6949);
+        canvas.drawLine(x - dp(3) * scale, y - dp(49) * scale,
+                x - dp(3) * scale, y - dp(5), paint);
         paint.setColor(0xFF367A3E);
         canvas.drawCircle(x, y - dp(63) * scale, dp(27) * scale, paint);
         paint.setColor(0xFF4D9848);
@@ -197,11 +241,19 @@ public final class GameView extends View {
         canvas.drawCircle(x + dp(13) * scale, y - dp(71) * scale, dp(17) * scale, paint);
         paint.setColor(0xFF79B95A);
         canvas.drawCircle(x - dp(8) * scale, y - dp(78) * scale, dp(8) * scale, paint);
+        paint.setColor(0x4AFFFFFF);
+        canvas.drawCircle(x - dp(15) * scale, y - dp(73) * scale, dp(5) * scale, paint);
+        canvas.drawCircle(x + dp(4) * scale, y - dp(84) * scale, dp(4) * scale, paint);
+        paint.setColor(0x22301820);
+        canvas.drawCircle(x + dp(16) * scale, y - dp(62) * scale, dp(10) * scale, paint);
     }
 
     private void drawHouse(Canvas canvas, float gx, float gy) {
         float x = (gx - gy) * tileWidth * 0.5f;
         float y = (gx + gy) * tileHeight * 0.5f;
+        // Broad soft shadow grounds the building against the tile surface.
+        paint.setColor(0x30131A24);
+        canvas.drawOval(x - dp(91), y - dp(8), x + dp(94), y + dp(18), paint);
         paint.setColor(0xFF86745A);
         rect.set(x - dp(73), y - dp(73), x + dp(73), y + dp(3));
         canvas.drawRect(rect, paint);
@@ -213,7 +265,8 @@ public final class GameView extends View {
         canvas.drawLine(x - dp(60), y - dp(106), x - dp(60), y - dp(4), paint);
         canvas.drawLine(x + dp(60), y - dp(106), x + dp(60), y - dp(4), paint);
         canvas.drawLine(x, y - dp(110), x, y - dp(4), paint);
-        Path roof = new Path();
+        Path roof = roofPath;
+        roof.reset();
         roof.moveTo(x - dp(88), y - dp(108));
         roof.lineTo(x, y - dp(172));
         roof.lineTo(x + dp(88), y - dp(108));
@@ -221,12 +274,20 @@ public final class GameView extends View {
         roof.lineTo(x, y - dp(145));
         roof.lineTo(x - dp(70), y - dp(93));
         roof.close();
+        canvas.save();
+        canvas.translate(dp(4), dp(6));
+        paint.setColor(0x35101A28);
+        canvas.drawPath(roof, paint);
+        canvas.restore();
         paint.setColor(0xFF315E91);
         canvas.drawPath(roof, paint);
         paint.setColor(0xFF4D83BA);
         paint.setStrokeWidth(dp(3));
         canvas.drawLine(x - dp(69), y - dp(113), x, y - dp(160), paint);
         canvas.drawLine(x, y - dp(160), x + dp(69), y - dp(113), paint);
+        paint.setColor(0x558CB8E3);
+        paint.setStrokeWidth(dp(1.5f));
+        canvas.drawLine(x - dp(57), y - dp(116), x - dp(2), y - dp(155), paint);
         paint.setColor(0xFF68442D);
         rect.set(x - dp(14), y - dp(67), x + dp(14), y - dp(4));
         canvas.drawRoundRect(rect, dp(3), dp(3), paint);
@@ -245,11 +306,16 @@ public final class GameView extends View {
         rect.set(x + dp(25), y - dp(83), x + dp(51), y - dp(57));
         canvas.drawRect(rect, paint);
         paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0x66FFFFFF);
+        canvas.drawLine(x - dp(49), y - dp(80), x - dp(27), y - dp(80), paint);
+        canvas.drawLine(x + dp(27), y - dp(80), x + dp(49), y - dp(80), paint);
     }
 
     private void drawFence(Canvas canvas, float gx, float gy) {
         float x = (gx - gy) * tileWidth * 0.5f;
         float y = (gx + gy) * tileHeight * 0.5f;
+        paint.setColor(0x24151A20);
+        canvas.drawOval(x - dp(5), y + dp(4), x + dp(132), y + dp(21), paint);
         paint.setColor(0xFF98643C);
         paint.setStrokeWidth(dp(5));
         canvas.drawLine(x, y, x + dp(122), y - dp(54), paint);
@@ -267,6 +333,8 @@ public final class GameView extends View {
         float x = (gx - gy) * tileWidth * 0.5f;
         float y = (gx + gy) * tileHeight * 0.5f;
         int[] colors = {0xFFFFE6A6, 0xFFFFA7C3, 0xFFFFFFFF};
+        paint.setColor(0x20151B20);
+        canvas.drawOval(x - dp(26), y + dp(5), x + dp(27), y + dp(15), paint);
         for (int i = 0; i < 5; i++) {
             float px = x + dp((i - 2) * 10);
             float py = y + dp((i % 2) * 7);
@@ -275,6 +343,20 @@ public final class GameView extends View {
             paint.setColor(0xFFFFD45C);
             canvas.drawCircle(px, py, dp(1.2f), paint);
         }
+    }
+
+    private void drawSoftGroundShadow(Canvas canvas, float centerX, float footY,
+                                      float halfWidth, float halfHeight) {
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(0x10000000);
+        canvas.drawOval(centerX - halfWidth * 1.45f, footY - halfHeight * 0.35f,
+                centerX + halfWidth * 1.45f, footY + halfHeight * 1.25f, paint);
+        paint.setColor(0x22000000);
+        canvas.drawOval(centerX - halfWidth, footY - halfHeight * 0.15f,
+                centerX + halfWidth, footY + halfHeight, paint);
+        paint.setColor(0x30000000);
+        canvas.drawOval(centerX - halfWidth * 0.62f, footY - halfHeight * 0.05f,
+                centerX + halfWidth * 0.62f, footY + halfHeight * 0.68f, paint);
     }
 
     private void drawHud(Canvas canvas) {
