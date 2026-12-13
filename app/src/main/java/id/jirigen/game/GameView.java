@@ -190,8 +190,16 @@ public final class GameView extends View {
 
         float px = (playerX - playerY) * tileWidth * 0.5f;
         float py = (playerX + playerY) * tileHeight * 0.5f;
-        paint.setColor(0x55000000);
-        canvas.drawOval(px - dp(15), py - dp(5), px + dp(15), py + dp(5), paint);
+        // Layered contact shadow: a soft cast shadow plus a tighter foot contact.
+        // The slight lower-right offset makes the sprite feel seated in the 3D-lit world.
+        paint.setColor(0x220B1523);
+        canvas.drawOval(px - dp(16) + dp(3), py - dp(5) + dp(2),
+                px + dp(18) + dp(3), py + dp(6) + dp(2), paint);
+        paint.setColor(0x340B1523);
+        canvas.drawOval(px - dp(12) + dp(2), py - dp(4) + dp(1),
+                px + dp(13) + dp(2), py + dp(4) + dp(1), paint);
+        paint.setColor(0x2A050A10);
+        canvas.drawOval(px - dp(7), py - dp(2), px + dp(8), py + dp(3), paint);
         character.draw(canvas, px, py + dp(1), 0.78f * density);
         canvas.restore();
         canvas.restoreToCount(filterLayer);
