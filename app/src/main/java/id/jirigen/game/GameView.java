@@ -7,8 +7,6 @@ import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.RenderEffect;
-import android.graphics.RuntimeShader;
 import android.os.Build;
 import android.view.MotionEvent;
 import android.view.View;
@@ -21,7 +19,6 @@ public final class GameView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     // The world is rendered into one filtered layer; HUD text and joystick stay crisp.
     private final Paint worldLayerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private RuntimeShader worldShader;
     private final Path diamond = new Path();
     private final RectF rect = new RectF();
     private final CharacterAnimator character;
@@ -71,13 +68,20 @@ public final class GameView extends View {
                     "  float3 graded = mix(rgb, warm, 0.55);\n" +
                     "  return half4(clamp(graded, 0.0, 1.0), src.a);\n" +
                     "}\n";
-            worldShader = new RuntimeShader(source);
-            worldLayerPaint.setRenderEffect(
-                    RenderEffect.createRuntimeShaderEffect(worldShader, "inputShader"));
+            Api33ShaderFilter.apply(worldLayerPaint, source);
         } else {
             ColorMatrix matrix = new ColorMatrix();
             matrix.setSaturation(1.06f);
             worldLayerPaint.setColorFilter(new ColorMatrixColorFilter(matrix));
+        }
+    }
+
+    private static final class Api33ShaderFilter {
+        private static void apply(Paint target, String source) {
+            android.graphics.RuntimeShader shader =
+                    new android.graphics.RuntimeShader(source);
+            target.setRenderEffect(
+                    android.graphics.RenderEffect.createRuntimeShaderEffect(shader, "inputShader"));
         }
     }
 
