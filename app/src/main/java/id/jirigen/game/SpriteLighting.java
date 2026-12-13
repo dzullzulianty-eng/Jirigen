@@ -38,6 +38,7 @@ final class SpriteLighting {
             luminance[i] = red * 0.2126f + green * 0.7152f + blue * 0.0722f;
         }
 
+        final int columns = width / frameWidth;
         final int rows = height / frameHeight;
 
         // Process each sprite cell independently so lighting never samples a
