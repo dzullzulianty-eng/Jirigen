@@ -16,11 +16,10 @@ import java.io.InputStream;
 final class CharacterAnimator {
     enum Direction { DOWN, LEFT, RIGHT, UP }
 
-    private static final int FRAME_COLUMNS = 5;
+    private static final int FIVE_COLUMN_ATLAS = 5;
+    private static final int FOUR_COLUMN_ATLAS = 4;
     private static final int FRAME_ROWS = 4;
     private static final int FRAME_COUNT = 4;
-    private static final int IDLE_COLUMN = 0;
-    private static final int FIRST_WALK_COLUMN = 1;
 
     private static final float MIN_WALK_FPS = 7.0f;
     private static final float EXTRA_WALK_FPS = 3.0f;
@@ -30,6 +29,8 @@ final class CharacterAnimator {
     private final Bitmap atlas;
     private final int frameWidth;
     private final int frameHeight;
+    private final int idleColumn;
+    private final int firstWalkColumn;
     private final Paint paint = new Paint(
             Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
     private final Rect source = new Rect();
@@ -46,10 +47,23 @@ final class CharacterAnimator {
             // GameView draws a built-in fallback if the atlas is unavailable.
         }
 
-        if (loaded != null && loaded.getWidth() % FRAME_COLUMNS == 0
+        int detectedColumns = 0;
+        if (loaded != null) {
+            if (loaded.getWidth() % FIVE_COLUMN_ATLAS == 0) {
+                detectedColumns = FIVE_COLUMN_ATLAS;
+            } else if (loaded.getWidth() % FOUR_COLUMN_ATLAS == 0) {
+                detectedColumns = FOUR_COLUMN_ATLAS;
+            }
+        }
+
+        if (loaded != null && detectedColumns > 0
                 && loaded.getHeight() % FRAME_ROWS == 0) {
-            frameWidth = loaded.getWidth() / FRAME_COLUMNS;
+            frameWidth = loaded.getWidth() / detectedColumns;
             frameHeight = loaded.getHeight() / FRAME_ROWS;
+            idleColumn = 0;
+            // Five-column sheets reserve column 0 for idle; four-column sheets
+            // contain four walk poses, so pose 0 is also used as the idle hold.
+            firstWalkColumn = detectedColumns == FIVE_COLUMN_ATLAS ? 1 : 0;
 
             Bitmap litAtlas = null;
             try {
@@ -64,6 +78,8 @@ final class CharacterAnimator {
             atlas = null;
             frameWidth = 0;
             frameHeight = 0;
+            idleColumn = 0;
+            firstWalkColumn = 0;
         }
 
         paint.setFilterBitmap(true);
@@ -127,8 +143,8 @@ final class CharacterAnimator {
 
         int row = direction.ordinal();
         int column = moving
-                ? FIRST_WALK_COLUMN + ((int) animationFrame % FRAME_COUNT)
-                : IDLE_COLUMN;
+                ? firstWalkColumn + ((int) animationFrame % FRAME_COUNT)
+                : idleColumn;
         source.set(column * frameWidth, row * frameHeight,
                 (column + 1) * frameWidth, (row + 1) * frameHeight);
         canvas.drawBitmap(atlas, source, destination, paint);
