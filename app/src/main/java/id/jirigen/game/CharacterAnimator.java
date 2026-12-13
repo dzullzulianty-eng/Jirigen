@@ -37,7 +37,7 @@ final class CharacterAnimator {
 
     CharacterAnimator(Context context) {
         Bitmap loaded = null;
-        try (InputStream stream = context.getAssets().open("characters/robi_walk_4dir.webp")) {
+        try (InputStream stream = context.getAssets().open("characters/robi_walk_4dir.png")) {
             loaded = BitmapFactory.decodeStream(stream);
         } catch (IOException | RuntimeException ignored) {
             // GameView draws a built-in fallback if the atlas is unavailable.
